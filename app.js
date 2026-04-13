@@ -1,39 +1,39 @@
-
+const LOCAL_API_URL = 'http://localhost:4020';
+const REQUEST_TIMEOUT_MS = 12000;
 const FALLBACK_PRODUCT_IMAGE =
   'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=600&q=80';
 
 /**
  * Lee la configuracion publica cargada desde config.js.
  */
-function readRuntimeConfigApiUrl() {
-  const runtimeConfig =
-    window.STORE_CONFIG && typeof window.STORE_CONFIG === 'object' ? window.STORE_CONFIG : {};
-  const apiUrl =
-    typeof runtimeConfig.API_URL === 'string' ? runtimeConfig.API_URL.trim() : '';
-
-  return apiUrl;
+function readRuntimeConfig() {
+  return window.STORE_CONFIG && typeof window.STORE_CONFIG === 'object' ? window.STORE_CONFIG : {};
 }
 
 /**
  * Resuelve la URL base de la API usando config.js, meta tag o localhost.
  */
 function resolveApiUrl() {
-  const runtimeApiUrl = readRuntimeConfigApiUrl();
+  const runtimeConfig = readRuntimeConfig();
+  const runtimeApiUrl =
+    typeof runtimeConfig.API_URL === 'string' ? runtimeConfig.API_URL.trim() : '';
+  const runtimeLocalApiUrl =
+    typeof runtimeConfig.LOCAL_API_URL === 'string' ? runtimeConfig.LOCAL_API_URL.trim() : '';
   const metaApiUrl = document
     .querySelector('meta[name="store-api-url"]')
     ?.getAttribute('content')
     ?.trim();
-  const configuredApiUrl = runtimeApiUrl || metaApiUrl;
-
-  if (configuredApiUrl) {
-    return configuredApiUrl.replace(/\/$/, '');
-  }
-
   const isLocalhost =
     window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
 
   if (isLocalhost) {
-    return LOCAL_API_URL;
+    return (runtimeLocalApiUrl || LOCAL_API_URL).replace(/\/$/, '');
+  }
+
+  const configuredApiUrl = runtimeApiUrl || metaApiUrl;
+
+  if (configuredApiUrl) {
+    return configuredApiUrl.replace(/\/$/, '');
   }
 
   return '';
@@ -61,25 +61,74 @@ function buildApiUrl(path) {
 /**
  * Explica al usuario como recuperar la conectividad con la API.
  */
-function getApiHelpMessage() {
+function getApiHelpMessage(error) {
   if (!API_URL) {
     return 'Configura una API publica HTTPS para Netlify o abre la tienda en local con el backend en http://localhost:4020.';
+  }
+
+  if (error?.message === 'API_REQUEST_TIMEOUT') {
+    return `La API en ${API_URL} tardo demasiado en responder.`;
   }
 
   return `No se pudo conectar con la API en ${API_URL}.`;
 }
 
 /**
- * Lee JSON cuando la respuesta realmente lo trae.
+ * Lee el cuerpo completo para conservar mensajes utiles cuando la API falla.
  */
-async function readJsonSafely(response) {
+async function readApiBody(response) {
   const contentType = response.headers.get('content-type') || '';
 
-  if (!contentType.includes('application/json')) {
-    return null;
+  if (contentType.includes('application/json')) {
+    return { data: await response.json(), text: '' };
   }
 
-  return response.json();
+  return { data: null, text: (await response.text()).trim() };
+}
+
+/**
+ * Ejecuta una request con timeout para evitar estados de carga infinitos.
+ */
+async function requestApi(path, options = {}) {
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  try {
+    const response = await fetch(buildApiUrl(path), {
+      ...options,
+      signal: controller.signal,
+    });
+    const body = await readApiBody(response);
+
+    return { response, ...body };
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw new Error('API_REQUEST_TIMEOUT');
+    }
+
+    throw error;
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
+}
+
+/**
+ * Resuelve un mensaje de error legible para respuestas HTTP no exitosas.
+ */
+function getApiResponseMessage({ response, data, text, fallbackMessage }) {
+  if (data?.message) {
+    return data.hint ? `${data.message} ${data.hint}` : data.message;
+  }
+
+  if (response?.status >= 500) {
+    return `La API devolvio ${response.status}. Revisa el deploy del backend.`;
+  }
+
+  if (text) {
+    return text.length <= 180 ? text : fallbackMessage;
+  }
+
+  return fallbackMessage;
 }
 
 /* ------------------ UTILIDADES UI ------------------ */
@@ -174,12 +223,11 @@ async function handleLogin(event) {
   button.disabled = true;
 
   try {
-    const response = await fetch(buildApiUrl('/auth/login'), {
+    const { response, data } = await requestApi('/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password }),
     });
-    const data = await readJsonSafely(response);
 
     if (response.ok && data?.data) {
       currentUser = data.data;
@@ -191,9 +239,17 @@ async function handleLogin(event) {
       return;
     }
 
-    showToast(data?.message || 'No fue posible iniciar sesion.', 'error');
-  } catch (_error) {
-    showToast(getApiHelpMessage(), 'error');
+    showToast(
+      getApiResponseMessage({
+        response,
+        data,
+        fallbackMessage: 'No fue posible iniciar sesion.',
+      }),
+      'error',
+    );
+  } catch (error) {
+    console.error('Login request failed:', error);
+    showToast(getApiHelpMessage(error), 'error');
   } finally {
     button.innerText = originalText;
     button.disabled = false;
@@ -213,12 +269,11 @@ async function handleRegister(event) {
   button.disabled = true;
 
   try {
-    const response = await fetch(buildApiUrl('/auth/register'), {
+    const { response, data, text } = await requestApi('/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name, email, password }),
     });
-    const data = await readJsonSafely(response);
 
     if (response.ok && data?.data) {
       currentUser = data.data;
@@ -230,9 +285,18 @@ async function handleRegister(event) {
       return;
     }
 
-    showToast(data?.message || 'No fue posible crear la cuenta.', 'error');
-  } catch (_error) {
-    showToast(getApiHelpMessage(), 'error');
+    showToast(
+      getApiResponseMessage({
+        response,
+        data,
+        text,
+        fallbackMessage: 'No fue posible crear la cuenta.',
+      }),
+      'error',
+    );
+  } catch (error) {
+    console.error('Register request failed:', error);
+    showToast(getApiHelpMessage(error), 'error');
   } finally {
     button.innerText = originalText;
     button.disabled = false;
@@ -330,18 +394,29 @@ async function fetchCatalog() {
   const container = document.getElementById('products-grid');
 
   try {
-    const response = await fetch(buildApiUrl('/products/catalog'));
-    const data = await readJsonSafely(response);
+    const { response, data, text } = await requestApi('/products/catalog');
 
     if (!response.ok) {
-      throw new Error(data?.message || 'No fue posible obtener el catalogo.');
+      throw new Error(
+        getApiResponseMessage({
+          response,
+          data,
+          text,
+          fallbackMessage: 'No fue posible obtener el catalogo.',
+        }),
+      );
     }
 
     catalogProducts = Array.isArray(data?.data) ? data.data : [];
     renderCategoryNav();
     renderCatalog();
-  } catch (_error) {
-    container.innerHTML = `<div class="col-span-full text-center text-red-500 py-10">${getApiHelpMessage()}</div>`;
+  } catch (error) {
+    console.error('Catalog request failed:', error);
+    const message =
+      error instanceof Error && error.message !== 'API_REQUEST_TIMEOUT'
+        ? error.message
+        : getApiHelpMessage(error);
+    container.innerHTML = `<div class="col-span-full text-center text-red-500 py-10">${message}</div>`;
   }
 }
 
@@ -516,7 +591,7 @@ async function payWithMP() {
       unit_price: item.price,
     }));
 
-    const response = await fetch(buildApiUrl('/checkout/mercadopago'), {
+    const { response, data, text } = await requestApi('/checkout/mercadopago', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -530,16 +605,24 @@ async function payWithMP() {
         },
       }),
     });
-    const data = await readJsonSafely(response);
 
     if (response.ok && data?.init_point) {
       window.open(data.init_point, '_blank', 'noopener,noreferrer');
       return;
     }
 
-    showToast(data?.message || 'No fue posible iniciar el pago.', 'error');
-  } catch (_error) {
-    showToast(getApiHelpMessage(), 'error');
+    showToast(
+      getApiResponseMessage({
+        response,
+        data,
+        text,
+        fallbackMessage: 'No fue posible iniciar el pago.',
+      }),
+      'error',
+    );
+  } catch (error) {
+    console.error('Mercado Pago request failed:', error);
+    showToast(getApiHelpMessage(error), 'error');
   } finally {
     button.disabled = false;
     button.innerHTML = originalHtml;
@@ -554,11 +637,17 @@ async function showTransferInfo() {
   dataDiv.innerHTML = '<span class="text-gray-400">Cargando datos...</span>';
 
   try {
-    const response = await fetch(buildApiUrl('/checkout/transfer-info'));
-    const data = await readJsonSafely(response);
+    const { response, data, text } = await requestApi('/checkout/transfer-info');
 
     if (!response.ok || !data) {
-      throw new Error('TRANSFER_INFO_ERROR');
+      throw new Error(
+        getApiResponseMessage({
+          response,
+          data,
+          text,
+          fallbackMessage: 'No fue posible cargar los datos de transferencia.',
+        }),
+      );
     }
 
     const total = cart.reduce((accumulator, item) => accumulator + item.price * item.qty, 0);
@@ -576,8 +665,13 @@ async function showTransferInfo() {
       ${data.alias ? `<p><strong>Alias:</strong> <span class="font-mono">${data.alias}</span></p>` : ''}
       ${whatsappNumber ? `<p><strong>WhatsApp:</strong> ${whatsappNumber}</p>` : ''}
     `;
-  } catch (_error) {
-    dataDiv.innerHTML = `<span class="text-red-500">${getApiHelpMessage()}</span>`;
+  } catch (error) {
+    console.error('Transfer info request failed:', error);
+    const message =
+      error instanceof Error && error.message !== 'API_REQUEST_TIMEOUT'
+        ? error.message
+        : getApiHelpMessage(error);
+    dataDiv.innerHTML = `<span class="text-red-500">${message}</span>`;
   }
 }
 
@@ -593,14 +687,14 @@ window.addEventListener('DOMContentLoaded', async () => {
   await fetchCatalog();
 
   try {
-    const response = await fetch(buildApiUrl('/checkout/transfer-info'));
-    const data = await readJsonSafely(response);
+    const { response, data } = await requestApi('/checkout/transfer-info');
 
     if (response.ok && data?.whatsapp) {
       document.getElementById('floating-wp').href =
         `https://wa.me/${data.whatsapp}?text=${encodeURIComponent('Hola. Quisiera consultar sobre los productos.')}`;
     }
-  } catch (_error) {
+  } catch (error) {
+    console.error('Initial transfer info request failed:', error);
     // Silencioso: el boton flotante puede quedar sin enlace si la API no esta disponible.
   }
 });
