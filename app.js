@@ -1,132 +1,241 @@
-const API_URL = 'http://localhost:4010';
+const LOCAL_API_URL = 'http://localhost:4020';
+const FALLBACK_PRODUCT_IMAGE =
+  'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=600&q=80';
+
+/**
+ * Lee la configuracion publica cargada desde config.js.
+ */
+function readRuntimeConfigApiUrl() {
+  const runtimeConfig =
+    window.STORE_CONFIG && typeof window.STORE_CONFIG === 'object' ? window.STORE_CONFIG : {};
+  const apiUrl =
+    typeof runtimeConfig.API_URL === 'string' ? runtimeConfig.API_URL.trim() : '';
+
+  return apiUrl;
+}
+
+/**
+ * Resuelve la URL base de la API usando config.js, meta tag o localhost.
+ */
+function resolveApiUrl() {
+  const runtimeApiUrl = readRuntimeConfigApiUrl();
+  const metaApiUrl = document
+    .querySelector('meta[name="store-api-url"]')
+    ?.getAttribute('content')
+    ?.trim();
+  const configuredApiUrl = runtimeApiUrl || metaApiUrl;
+
+  if (configuredApiUrl) {
+    return configuredApiUrl.replace(/\/$/, '');
+  }
+
+  const isLocalhost =
+    window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+
+  if (isLocalhost) {
+    return LOCAL_API_URL;
+  }
+
+  return '';
+}
+
+const API_URL = resolveApiUrl();
+
 let currentUser = JSON.parse(localStorage.getItem('tienda_user') || 'null');
 let cart = JSON.parse(localStorage.getItem('tienda_cart') || '[]');
+let catalogProducts = [];
+let currentCategory = '';
+let currentSearch = '';
+
+/**
+ * Construye una URL absoluta hacia la API configurada.
+ */
+function buildApiUrl(path) {
+  if (!API_URL) {
+    throw new Error('API_URL_NOT_CONFIGURED');
+  }
+
+  return `${API_URL}${path}`;
+}
+
+/**
+ * Explica al usuario como recuperar la conectividad con la API.
+ */
+function getApiHelpMessage() {
+  if (!API_URL) {
+    return 'Configura una API publica HTTPS para Netlify o abre la tienda en local con el backend en http://localhost:4020.';
+  }
+
+  return `No se pudo conectar con la API en ${API_URL}.`;
+}
+
+/**
+ * Lee JSON cuando la respuesta realmente lo trae.
+ */
+async function readJsonSafely(response) {
+  const contentType = response.headers.get('content-type') || '';
+
+  if (!contentType.includes('application/json')) {
+    return null;
+  }
+
+  return response.json();
+}
 
 /* ------------------ UTILIDADES UI ------------------ */
-function showSection(sectionId) {
+function showSection() {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 function openModal(id) {
   document.getElementById(id).classList.remove('hidden');
-  if (id === 'cart-modal') renderCart();
 }
+
 function closeModal(id) {
   document.getElementById(id).classList.add('hidden');
 }
+
 function openCart() {
   document.getElementById('cart-overlay').classList.remove('hidden');
   renderCart();
 }
+
 function closeCart() {
   document.getElementById('cart-overlay').classList.add('hidden');
 }
 
 function switchTab(tab) {
   const loginForm = document.getElementById('form-login');
-  const regForm = document.getElementById('form-register');
-  const loginBtn = document.getElementById('tab-login');
-  const regBtn = document.getElementById('tab-register');
+  const registerForm = document.getElementById('form-register');
+  const loginButton = document.getElementById('tab-login');
+  const registerButton = document.getElementById('tab-register');
 
   if (tab === 'login') {
     loginForm.classList.remove('hidden');
-    regForm.classList.add('hidden');
-    loginBtn.className = "flex-1 pb-3 text-sm font-semibold text-indigo-400 border-b-2 border-indigo-500";
-    regBtn.className = "flex-1 pb-3 text-sm font-semibold text-slate-500 border-b-2 border-transparent hover:text-white transition-colors";
-  } else {
-    regForm.classList.remove('hidden');
-    loginForm.classList.add('hidden');
-    regBtn.className = "flex-1 pb-3 text-sm font-semibold text-amber-400 border-b-2 border-amber-500";
-    loginBtn.className = "flex-1 pb-3 text-sm font-semibold text-slate-500 border-b-2 border-transparent hover:text-white transition-colors";
+    registerForm.classList.add('hidden');
+    loginButton.className =
+      'flex-1 py-2 text-sm font-semibold rounded-md bg-white text-brand-600 shadow-sm transition-all';
+    registerButton.className =
+      'flex-1 py-2 text-sm font-semibold rounded-md text-gray-500 transition-all';
+    return;
   }
+
+  registerForm.classList.remove('hidden');
+  loginForm.classList.add('hidden');
+  registerButton.className =
+    'flex-1 py-2 text-sm font-semibold rounded-md bg-white text-brand-600 shadow-sm transition-all';
+  loginButton.className =
+    'flex-1 py-2 text-sm font-semibold rounded-md text-gray-500 transition-all';
 }
 
 function showToast(message, type = 'success') {
   const container = document.getElementById('toasts');
   const toast = document.createElement('div');
-  const bg = type === 'success' ? 'bg-indigo-600' : 'bg-red-600';
-  toast.className = `${bg} text-white px-5 py-3 rounded-xl shadow-xl font-medium fade-in pointer-events-auto`;
+  const bg = type === 'success' ? 'bg-brand-600' : 'bg-red-600';
+
+  toast.className = `${bg} text-white px-5 py-3 rounded-xl shadow-xl font-medium fade-in pointer-events-auto max-w-sm`;
   toast.innerText = message;
   container.appendChild(toast);
-  setTimeout(() => { toast.style.opacity='0'; toast.style.transition='opacity 0.3s'; setTimeout(()=>toast.remove(),300); }, 3000);
+
+  setTimeout(() => {
+    toast.style.opacity = '0';
+    toast.style.transition = 'opacity 0.3s';
+    setTimeout(() => toast.remove(), 300);
+  }, 3600);
 }
 
 /* ------------------ AUTH LOGIC ------------------ */
 function updateAuthState() {
+  const unauthNav = document.getElementById('unauth-nav');
+  const authNav = document.getElementById('auth-nav');
+
   if (currentUser?.token) {
-    document.getElementById('unauth-nav').classList.add('hidden');
-    document.getElementById('auth-nav').classList.remove('hidden');
-    document.getElementById('auth-nav').classList.add('flex');
-    document.getElementById('user-hello').innerText = `Hola, ${currentUser.user.name.split(' ')[0]} 👋`;
-  } else {
-    document.getElementById('unauth-nav').classList.remove('hidden');
-    document.getElementById('auth-nav').classList.add('hidden');
-    document.getElementById('auth-nav').classList.remove('flex');
+    unauthNav.classList.add('hidden');
+    authNav.classList.remove('hidden');
+    authNav.classList.add('flex');
+    document.getElementById('user-hello').innerText = `Hola, ${currentUser.user.name.split(' ')[0]}`;
+    return;
   }
+
+  unauthNav.classList.remove('hidden');
+  authNav.classList.add('hidden');
+  authNav.classList.remove('flex');
 }
 
-async function handleLogin(e) {
-  e.preventDefault();
+async function handleLogin(event) {
+  event.preventDefault();
+
   const email = document.getElementById('login-email').value;
   const password = document.getElementById('login-pass').value;
-  const btn = e.target.querySelector('button');
-  const originalText = btn.innerText;
-  btn.innerText = 'Cargando...'; btn.disabled = true;
+  const button = event.target.querySelector('button');
+  const originalText = button.innerText;
+
+  button.innerText = 'Cargando...';
+  button.disabled = true;
 
   try {
-    const res = await fetch(`${API_URL}/auth/login`, {
+    const response = await fetch(buildApiUrl('/auth/login'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password })
+      body: JSON.stringify({ email, password }),
     });
-    const data = await res.json();
-    if(res.ok) {
+    const data = await readJsonSafely(response);
+
+    if (response.ok && data?.data) {
       currentUser = data.data;
       localStorage.setItem('tienda_user', JSON.stringify(currentUser));
       updateAuthState();
       closeModal('auth-modal');
-      showToast('¡Bienvenido de vuelta!');
-      e.target.reset();
-    } else {
-      showToast(data.message || 'Error', 'error');
+      showToast('Bienvenido de vuelta.');
+      event.target.reset();
+      return;
     }
-  } catch (err) {
-    showToast('Error de conexión', 'error');
+
+    showToast(data?.message || 'No fue posible iniciar sesion.', 'error');
+  } catch (_error) {
+    showToast(getApiHelpMessage(), 'error');
   } finally {
-    btn.innerText = originalText; btn.disabled = false;
+    button.innerText = originalText;
+    button.disabled = false;
   }
 }
 
-async function handleRegister(e) {
-  e.preventDefault();
+async function handleRegister(event) {
+  event.preventDefault();
+
   const name = document.getElementById('reg-name').value;
   const email = document.getElementById('reg-email').value;
   const password = document.getElementById('reg-pass').value;
-  const btn = e.target.querySelector('button');
-  const originalText = btn.innerText;
-  btn.innerText = 'Creando...'; btn.disabled = true;
+  const button = event.target.querySelector('button');
+  const originalText = button.innerText;
+
+  button.innerText = 'Creando...';
+  button.disabled = true;
 
   try {
-    const res = await fetch(`${API_URL}/auth/register`, {
+    const response = await fetch(buildApiUrl('/auth/register'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, email, password })
+      body: JSON.stringify({ name, email, password }),
     });
-    const data = await res.json();
-    if(res.ok) {
+    const data = await readJsonSafely(response);
+
+    if (response.ok && data?.data) {
       currentUser = data.data;
       localStorage.setItem('tienda_user', JSON.stringify(currentUser));
       updateAuthState();
       closeModal('auth-modal');
-      showToast('¡Cuenta creada exitosamente!');
-      e.target.reset();
-    } else {
-      showToast(data.message || 'Error en registro', 'error');
+      showToast('Cuenta creada correctamente.');
+      event.target.reset();
+      return;
     }
-  } catch (err) {
-    showToast('Error de conexión', 'error');
+
+    showToast(data?.message || 'No fue posible crear la cuenta.', 'error');
+  } catch (_error) {
+    showToast(getApiHelpMessage(), 'error');
   } finally {
-    btn.innerText = originalText; btn.disabled = false;
+    button.innerText = originalText;
+    button.disabled = false;
   }
 }
 
@@ -134,81 +243,154 @@ function logout() {
   currentUser = null;
   localStorage.removeItem('tienda_user');
   updateAuthState();
-  showToast('Sesión cerrada');
+  showToast('Sesion cerrada.');
 }
 
-/* ------------------ PRODUCTOS & CARRITO ------------------ */
+/* ------------------ PRODUCTOS ------------------ */
+function renderCategoryNav() {
+  const nav = document.getElementById('cats-nav');
+  const categories = [...new Set(catalogProducts.map((product) => product.category).filter(Boolean))];
+
+  nav.innerHTML = '';
+
+  const allButton = document.createElement('button');
+  allButton.className = 'whitespace-nowrap hover:text-white hover:underline transition-colors';
+  allButton.innerText = 'Todos';
+  allButton.onclick = () => filterByCategory('');
+  nav.appendChild(allButton);
+
+  categories.forEach((category) => {
+    const button = document.createElement('button');
+    button.className = 'whitespace-nowrap hover:text-white hover:underline transition-colors';
+    button.innerText = category;
+    button.onclick = () => filterByCategory(category);
+    nav.appendChild(button);
+  });
+}
+
+function renderCatalog() {
+  const container = document.getElementById('products-grid');
+  const title = document.getElementById('catalog-title');
+  const count = document.getElementById('products-count');
+
+  const visibleProducts = catalogProducts.filter((product) => {
+    const matchesCategory = !currentCategory || product.category === currentCategory;
+    const searchValue = currentSearch.trim().toLowerCase();
+    const matchesSearch =
+      !searchValue ||
+      product.name.toLowerCase().includes(searchValue) ||
+      (product.description || '').toLowerCase().includes(searchValue) ||
+      (product.category || '').toLowerCase().includes(searchValue);
+
+    return matchesCategory && matchesSearch;
+  });
+
+  title.innerText = currentCategory || 'Todos los productos';
+  count.innerText = `${visibleProducts.length} producto(s)`;
+  container.innerHTML = '';
+
+  if (!visibleProducts.length) {
+    container.innerHTML =
+      '<div class="col-span-full text-center text-slate-500 py-10">No hay productos para ese filtro.</div>';
+    return;
+  }
+
+  visibleProducts.forEach((product) => {
+    const card = document.createElement('article');
+    const safeName = product.name.replace(/'/g, "\\'");
+    const safeCategory = (product.category || 'Ropa').replace(/'/g, "\\'");
+
+    card.className =
+      'group bg-white border border-gray-200 rounded-2xl overflow-hidden hover:border-brand-500/50 transition-all shadow-sm hover:shadow-lg flex flex-col justify-between';
+    card.innerHTML = `
+      <div class="aspect-[4/5] bg-gray-100 overflow-hidden relative">
+        <img src="${product.imageUrl || FALLBACK_PRODUCT_IMAGE}" class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+        <div class="absolute top-3 left-3 bg-black/60 backdrop-blur-md px-3 py-1 rounded-full text-xs font-bold text-white">
+          ${product.category || 'Moda'}
+        </div>
+      </div>
+      <div class="p-5 flex flex-col gap-3">
+        <div>
+          <h3 class="text-lg font-bold text-gray-900 leading-tight">${product.name}</h3>
+          <p class="text-sm text-gray-500 mt-1 line-clamp-2">${product.description || 'Producto disponible en la tienda online.'}</p>
+        </div>
+        <div class="flex items-center justify-between mt-auto">
+          <p class="text-2xl font-bold text-brand-600">$${Number(product.salePrice).toFixed(2)}</p>
+          <button class="w-10 h-10 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center hover:bg-brand-500 hover:text-white transition-colors" aria-label="Agregar al carrito" onclick="addToCart('${product._id || product.id}', '${safeName}', ${product.salePrice}, '${safeCategory}')">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+          </button>
+        </div>
+      </div>
+    `;
+    container.appendChild(card);
+  });
+}
+
 async function fetchCatalog() {
   const container = document.getElementById('products-grid');
+
   try {
-    const res = await fetch(`${API_URL}/products/catalog`);
-    const data = await res.json();
-    container.innerHTML = '';
-    
-    const actives = data.data.filter(p => p.status === 'ACTIVE');
-    
-    if(actives.length === 0) {
-      container.innerHTML = `<div class="col-span-full text-center text-slate-500 py-10">No hay productos disponibles por ahora.</div>`;
-      return;
+    const response = await fetch(buildApiUrl('/products/catalog'));
+    const data = await readJsonSafely(response);
+
+    if (!response.ok) {
+      throw new Error(data?.message || 'No fue posible obtener el catalogo.');
     }
 
-    actives.forEach(p => {
-      const card = document.createElement('article');
-      // Generaremos una imágen fall-back bonita basándonos en la categoría
-      const fallbackImg = `https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=600&q=80`;
-      
-      card.className = 'group bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden hover:border-indigo-500/50 transition-all shadow-lg hover:shadow-indigo-500/10 flex flex-col justify-between';
-      card.innerHTML = `
-        <div class="aspect-[4/5] bg-slate-800 overflow-hidden relative">
-          <img src="${fallbackImg}" class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110 opacity-80 group-hover:opacity-100" />
-          <div class="absolute top-3 left-3 bg-black/60 backdrop-blur-md px-3 py-1 rounded-full text-xs font-bold text-slate-300">
-            ${p.category || 'FASHION'}
-          </div>
-        </div>
-        <div class="p-6">
-          <h3 class="text-xl font-bold text-white mb-2 leading-tight">${p.name}</h3>
-          <p class="text-sm text-slate-400 mb-4 line-clamp-2">${p.description || 'Una prenda increíble para renovar tu armario.'}</p>
-          <div class="flex items-center justify-between mt-auto">
-            <p class="text-2xl font-bold text-amber-400">$${p.salePrice}</p>
-            <button class="w-10 h-10 rounded-full bg-indigo-600/20 text-indigo-400 flex items-center justify-center hover:bg-indigo-600 hover:text-white transition-colors" aria-label="Añadir al carrito" onclick="addToCart('${p._id || p.id}', '${p.name.replace(/'/g, "\\'")}', ${p.salePrice}, '${p.category || "Ropa"}')">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
-            </button>
-          </div>
-        </div>
-      `;
-      container.appendChild(card);
-    });
-  } catch (e) {
-    container.innerHTML = `<div class="col-span-full text-center text-red-500 py-10">Falló la conexión con el inventario.</div>`;
+    catalogProducts = Array.isArray(data?.data) ? data.data : [];
+    renderCategoryNav();
+    renderCatalog();
+  } catch (_error) {
+    container.innerHTML = `<div class="col-span-full text-center text-red-500 py-10">${getApiHelpMessage()}</div>`;
   }
 }
 
+function filterProducts() {
+  currentSearch = document.getElementById('search-input').value;
+  renderCatalog();
+}
+
+function filterByCategory(category) {
+  currentCategory = category;
+  renderCatalog();
+}
+
+/* ------------------ CARRITO ------------------ */
 function addToCart(id, name, price, category) {
-  const existing = cart.find(i => i.id === id);
-  if (existing) {
-    existing.qty++;
+  const existingItem = cart.find((item) => item.id === id);
+
+  if (existingItem) {
+    existingItem.qty += 1;
   } else {
     cart.push({ id, name, price, category, qty: 1 });
   }
+
   saveCart();
-  showToast('Añadido al carrito');
+  showToast('Producto agregado al carrito.');
 }
 
 function removeFromCart(id) {
-  cart = cart.filter(i => i.id !== id);
+  cart = cart.filter((item) => item.id !== id);
   saveCart();
   renderCart();
 }
 
 function changeQty(id, delta) {
-  const item = cart.find(i => i.id === id);
-  if (!item) return;
-  item.qty += delta;
-  if (item.qty <= 0) removeFromCart(id);
-  else {
-    saveCart();
-    renderCart();
+  const item = cart.find((entry) => entry.id === id);
+
+  if (!item) {
+    return;
   }
+
+  item.qty += delta;
+
+  if (item.qty <= 0) {
+    removeFromCart(id);
+    return;
+  }
+
+  saveCart();
+  renderCart();
 }
 
 function saveCart() {
@@ -217,127 +399,185 @@ function saveCart() {
 }
 
 function updateCartBadge() {
-  const cnt = cart.reduce((acc, i) => acc + i.qty, 0);
+  const count = cart.reduce((accumulator, item) => accumulator + item.qty, 0);
   const badge = document.getElementById('cart-count');
-  badge.innerText = cnt;
-  if (cnt > 0) {
+
+  badge.innerText = count;
+
+  if (count > 0) {
     badge.classList.remove('scale-0');
     badge.classList.add('scale-100');
-  } else {
-    badge.classList.add('scale-0');
-    badge.classList.remove('scale-100');
+    return;
   }
+
+  badge.classList.add('scale-0');
+  badge.classList.remove('scale-100');
 }
 
 function renderCart() {
   const container = document.getElementById('cart-body');
-  const totalEl = document.getElementById('cart-total');
+  const totalElement = document.getElementById('cart-total');
+
   container.innerHTML = '';
-  
-  if (cart.length === 0) {
-    container.innerHTML = `<div class="flex flex-col items-center justify-center h-full text-slate-500 opacity-50">
-      <svg class="w-16 h-16 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path></svg>
-      <p>Tu carrito está vacío</p>
-    </div>`;
-    totalEl.innerText = '$0.00';
+
+  if (!cart.length) {
+    container.innerHTML = `
+      <div class="flex flex-col items-center justify-center h-full text-gray-500 opacity-70">
+        <svg class="w-16 h-16 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path></svg>
+        <p>Tu carrito esta vacio</p>
+      </div>
+    `;
+    totalElement.innerText = '$0.00';
     return;
   }
 
   let total = 0;
-  cart.forEach(item => {
-    total += (item.price * item.qty);
-    const sub = document.createElement('div');
-    sub.className = 'flex gap-4 p-4 bg-slate-800/50 rounded-xl border border-slate-700/50';
-    sub.innerHTML = `
+
+  cart.forEach((item) => {
+    total += item.price * item.qty;
+
+    const row = document.createElement('div');
+    row.className = 'flex gap-4 p-4 bg-gray-50 rounded-xl border border-gray-200';
+    row.innerHTML = `
       <div class="flex-1">
-        <h4 class="font-bold text-white leading-tight">${item.name}</h4>
-        <p class="text-amber-400 font-medium text-sm mt-1">$${item.price}</p>
+        <h4 class="font-bold text-gray-900 leading-tight">${item.name}</h4>
+        <p class="text-brand-600 font-medium text-sm mt-1">$${Number(item.price).toFixed(2)}</p>
       </div>
       <div class="flex flex-col items-end justify-between">
-        <button onclick="removeFromCart('${item.id}')" class="text-slate-500 hover:text-red-400"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg></button>
-        <div class="flex items-center gap-3 bg-slate-900 rounded-lg p-1 border border-slate-700">
-          <button onclick="changeQty('${item.id}', -1)" class="w-6 h-6 flex items-center justify-center text-slate-400 hover:text-white">-</button>
+        <button onclick="removeFromCart('${item.id}')" class="text-gray-400 hover:text-red-500">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+        </button>
+        <div class="flex items-center gap-3 bg-white rounded-lg p-1 border border-gray-200">
+          <button onclick="changeQty('${item.id}', -1)" class="w-6 h-6 flex items-center justify-center text-gray-500 hover:text-gray-900">-</button>
           <span class="text-sm font-bold w-4 text-center">${item.qty}</span>
-          <button onclick="changeQty('${item.id}', 1)" class="w-6 h-6 flex items-center justify-center text-slate-400 hover:text-white">+</button>
+          <button onclick="changeQty('${item.id}', 1)" class="w-6 h-6 flex items-center justify-center text-gray-500 hover:text-gray-900">+</button>
         </div>
       </div>
     `;
-    container.appendChild(sub);
+    container.appendChild(row);
   });
-  totalEl.innerText = `$${total.toFixed(2)}`;
+
+  totalElement.innerText = `$${total.toFixed(2)}`;
 }
 
+/* ------------------ CHECKOUT ------------------ */
 function checkout() {
-  if(cart.length === 0) return showToast('El carrito está vacío', 'error');
-  if(!currentUser?.token) {
+  if (!cart.length) {
+    showToast('El carrito esta vacio.', 'error');
+    return;
+  }
+
+  if (!currentUser?.token) {
     closeCart();
     openModal('auth-modal');
-    return showToast('Debes iniciar sesión primero', 'error');
+    showToast('Debes iniciar sesion primero.', 'error');
+    return;
   }
-  // Mostrar resumen
+
   const summary = document.getElementById('checkout-summary');
-  const total = cart.reduce((acc, i) => acc + i.price * i.qty, 0);
-  summary.innerHTML = cart.map(i => `
-    <div class="flex justify-between">
-      <span class="text-gray-700">${i.name} x${i.qty}</span>
-      <span class="font-semibold">$${(i.price * i.qty).toFixed(2)}</span>
-    </div>
-  `).join('') + `<div class="flex justify-between border-t pt-2 mt-2 font-bold text-brand-600">
-    <span>Total</span><span>$${total.toFixed(2)}</span>
-  </div>`;
-  // Ocultar info de transferencia
+  const total = cart.reduce((accumulator, item) => accumulator + item.price * item.qty, 0);
+
+  summary.innerHTML =
+    cart
+      .map(
+        (item) => `
+          <div class="flex justify-between">
+            <span class="text-gray-700">${item.name} x${item.qty}</span>
+            <span class="font-semibold">$${(item.price * item.qty).toFixed(2)}</span>
+          </div>
+        `,
+      )
+      .join('') +
+    `<div class="flex justify-between border-t pt-2 mt-2 font-bold text-brand-600">
+      <span>Total</span><span>$${total.toFixed(2)}</span>
+    </div>`;
+
   document.getElementById('transfer-info').classList.add('hidden');
   closeCart();
   openModal('checkout-modal');
 }
 
 async function payWithMP() {
-  if(!currentUser?.token) return showToast('Debes iniciar sesión', 'error');
-  const btn = document.getElementById('btn-mp');
-  btn.disabled = true;
-  btn.innerHTML = '⏳ Redirigiendo...';
+  if (!currentUser?.token) {
+    showToast('Debes iniciar sesion.', 'error');
+    return;
+  }
+
+  const button = document.getElementById('btn-mp');
+  const originalHtml = button.innerHTML;
+
+  button.disabled = true;
+  button.innerHTML = 'Redirigiendo...';
+
   try {
-    const items = cart.map(i => ({ title: i.name, quantity: i.qty, unit_price: i.price }));
-    const res = await fetch(`${API_URL}/checkout/mercadopago`, {
+    const items = cart.map((item) => ({
+      title: item.name,
+      quantity: item.qty,
+      unit_price: item.price,
+    }));
+
+    const response = await fetch(buildApiUrl('/checkout/mercadopago'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${currentUser.token}` },
-      body: JSON.stringify({ items, payer: { email: currentUser.user.email, name: currentUser.user.name } })
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${currentUser.token}`,
+      },
+      body: JSON.stringify({
+        items,
+        payer: {
+          email: currentUser.user.email,
+          name: currentUser.user.name,
+        },
+      }),
     });
-    const data = await res.json();
-    if(res.ok && data.init_point) {
-      window.open(data.init_point, '_blank');
-    } else {
-      showToast(data.message || 'Error al contactar Mercado Pago', 'error');
+    const data = await readJsonSafely(response);
+
+    if (response.ok && data?.init_point) {
+      window.open(data.init_point, '_blank', 'noopener,noreferrer');
+      return;
     }
-  } catch(e) {
-    showToast('Error de conexión', 'error');
+
+    showToast(data?.message || 'No fue posible iniciar el pago.', 'error');
+  } catch (_error) {
+    showToast(getApiHelpMessage(), 'error');
   } finally {
-    btn.disabled = false;
-    btn.innerHTML = `<span class="text-3xl">💳</span><div><p class="font-bold text-gray-800">Mercado Pago</p><p class="text-xs text-gray-500">Crédito, débito, cuotas — redirige a Mercado Pago</p></div><svg class="ml-auto w-5 h-5 text-sky-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>`;
+    button.disabled = false;
+    button.innerHTML = originalHtml;
   }
 }
 
 async function showTransferInfo() {
   const infoDiv = document.getElementById('transfer-info');
   const dataDiv = document.getElementById('transfer-data');
+
   infoDiv.classList.remove('hidden');
   dataDiv.innerHTML = '<span class="text-gray-400">Cargando datos...</span>';
+
   try {
-    const res = await fetch(`${API_URL}/checkout/transfer-info`);
-    const d = await res.json();
-    const total = cart.reduce((acc, i) => acc + i.price * i.qty, 0);
-    const msg = `Hola! Quiero enviar el comprobante de mi compra por $${total.toFixed(2)}. Nombre: ${currentUser?.user?.name || ''}`;
-    const wpUrl = `https://wa.me/${d.whatsapp || ''}?text=${encodeURIComponent(msg)}`;
-    document.getElementById('wp-confirm-btn').href = wpUrl;
-    document.getElementById('floating-wp').href = `https://wa.me/${d.whatsapp || ''}?text=${encodeURIComponent('Hola! Quisiera consultar sobre los productos.')}`;
+    const response = await fetch(buildApiUrl('/checkout/transfer-info'));
+    const data = await readJsonSafely(response);
+
+    if (!response.ok || !data) {
+      throw new Error('TRANSFER_INFO_ERROR');
+    }
+
+    const total = cart.reduce((accumulator, item) => accumulator + item.price * item.qty, 0);
+    const message = `Hola. Quiero enviar el comprobante de mi compra por $${total.toFixed(2)}. Nombre: ${currentUser?.user?.name || ''}`;
+    const whatsappNumber = data.whatsapp || '';
+
+    document.getElementById('wp-confirm-btn').href =
+      `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(message)}`;
+    document.getElementById('floating-wp').href =
+      `https://wa.me/${whatsappNumber}?text=${encodeURIComponent('Hola. Quisiera consultar sobre los productos.')}`;
+
     dataDiv.innerHTML = `
-      ${d.bank ? `<p>🏦 <strong>Banco:</strong> ${d.bank}</p>` : ''}
-      ${d.cbu ? `<p>🔢 <strong>CBU:</strong> <span class="font-mono">${d.cbu}</span></p>` : ''}
-      ${d.alias ? `<p>📝 <strong>Alias:</strong> <span class="font-mono">${d.alias}</span></p>` : ''}
-      ${d.whatsapp ? `<p>📱 <strong>WhatsApp:</strong> ${d.whatsapp}</p>` : ''}
+      ${data.bank ? `<p><strong>Banco:</strong> ${data.bank}</p>` : ''}
+      ${data.cbu ? `<p><strong>CBU:</strong> <span class="font-mono">${data.cbu}</span></p>` : ''}
+      ${data.alias ? `<p><strong>Alias:</strong> <span class="font-mono">${data.alias}</span></p>` : ''}
+      ${whatsappNumber ? `<p><strong>WhatsApp:</strong> ${whatsappNumber}</p>` : ''}
     `;
-  } catch(e) {
-    dataDiv.innerHTML = '<span class="text-red-500">Error al cargar datos de transferencia.</span>';
+  } catch (_error) {
+    dataDiv.innerHTML = `<span class="text-red-500">${getApiHelpMessage()}</span>`;
   }
 }
 
@@ -345,14 +585,22 @@ async function showTransferInfo() {
 window.addEventListener('DOMContentLoaded', async () => {
   updateAuthState();
   updateCartBadge();
-  fetchCatalog();
-  // Configurar botón flotante de WhatsApp
-  try {
-    const res = await fetch(`${API_URL}/checkout/transfer-info`);
-    const d = await res.json();
-    if(d.whatsapp) {
-      document.getElementById('floating-wp').href = `https://wa.me/${d.whatsapp}?text=${encodeURIComponent('Hola! Quisiera consultar sobre los productos.')}`;
-    }
-  } catch(e) { /* silencioso */ }
-});
 
+  if (!API_URL) {
+    showToast(getApiHelpMessage(), 'error');
+  }
+
+  await fetchCatalog();
+
+  try {
+    const response = await fetch(buildApiUrl('/checkout/transfer-info'));
+    const data = await readJsonSafely(response);
+
+    if (response.ok && data?.whatsapp) {
+      document.getElementById('floating-wp').href =
+        `https://wa.me/${data.whatsapp}?text=${encodeURIComponent('Hola. Quisiera consultar sobre los productos.')}`;
+    }
+  } catch (_error) {
+    // Silencioso: el boton flotante puede quedar sin enlace si la API no esta disponible.
+  }
+});
