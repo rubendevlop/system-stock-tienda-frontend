@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>K-Boom Fashion | Ropa y Moda Online</title>
+  <meta name="description" content="Compra ropa y accesorios de moda online. Los mejores precios con envío a todo el país.">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            brand: { 50:'#ecfdf5', 100:'#d1fae5', 500:'#10b981', 600:'#059669', 700:'#047857' }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    .fade-in { animation: f .3s ease-out; }
+    @keyframes f { from { opacity:0; transform:translateY(8px) } to { opacity:1; transform:none } }
+    @keyframes slideRight { from { transform:translateX(100%) } to { transform:translateX(0) } }
+    .slide-in { animation: slideRight .3s ease-out; }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+    .line-clamp-2 { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  </style>
+</head>
+<body class="bg-gray-100 text-gray-800 min-h-screen flex flex-col" style="font-family:'Inter',sans-serif;">
+
+  <!-- HEADER -->
+  <header class="bg-brand-500 sticky top-0 z-50 shadow-md">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex items-center gap-4">
+      <!-- Logo -->
+      <a href="#" onclick="window.scrollTo(0,0)" class="text-white font-bold text-2xl tracking-tight whitespace-nowrap">K·BOOM</a>
+      
+      <!-- Buscador -->
+      <div class="flex-1 max-w-2xl">
+        <div class="flex bg-white rounded-lg overflow-hidden shadow">
+          <input type="text" id="search-input" placeholder="Buscar productos, marcas y más..." class="flex-1 px-4 py-2.5 text-sm outline-none text-gray-800 placeholder-gray-400">
+          <button onclick="filterProducts()" class="bg-brand-600 hover:bg-brand-700 px-5 text-white transition-colors text-sm font-medium">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Nav derecha -->
+      <div class="flex items-center gap-4 text-white text-sm font-medium">
+        <div id="unauth-nav">
+          <button onclick="openModal('auth-modal')" class="hover:underline hidden sm:block">Ingresar</button>
+          <button onclick="switchTab('register'); openModal('auth-modal')" class="bg-white text-brand-600 hover:bg-brand-50 font-semibold px-3 py-1.5 rounded-md text-xs transition-colors ml-2">Registrarse</button>
+        </div>
+        <div id="auth-nav" class="hidden items-center gap-3">
+          <span id="user-hello" class="font-semibold hidden sm:block"></span>
+          <button onclick="logout()" class="bg-white/20 hover:bg-white/30 px-3 py-1.5 rounded-md text-xs transition-colors">Salir</button>
+        </div>
+        <button onclick="openCart()" class="relative group ml-2">
+          <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+          <span id="cart-count" class="absolute -top-2 -right-2 bg-red-500 text-white text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center scale-0 transition-transform">0</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Sub-nav categorías -->
+    <div class="bg-brand-600 border-t border-brand-700">
+      <div class="max-w-7xl mx-auto px-4">
+        <div class="flex items-center gap-6 overflow-x-auto py-2 text-xs text-white/90 font-medium" style="scrollbar-width:none;" id="cats-nav">
+          <button onclick="filterByCategory('')" class="whitespace-nowrap hover:text-white hover:underline transition-colors">Todos</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- HERO BANNER -->
+  <section class="bg-white border-b border-gray-200">
+    <div class="max-w-7xl mx-auto px-4 py-10 flex flex-col md:flex-row items-center gap-8">
+      <div class="flex-1 max-w-lg">
+        <span class="inline-block text-xs font-semibold text-brand-600 bg-brand-50 px-3 py-1 rounded-full mb-4 tracking-wider uppercase">Nueva Temporada 2026</span>
+        <h1 class="text-4xl font-bold text-gray-900 leading-tight mb-4">Lo mejor de la moda, al mejor precio.</h1>
+        <p class="text-gray-500 mb-6 leading-relaxed">Renová tu guardarropa con las últimas tendencias. Envíos a todo el país. Devoluciones sin cargo.</p>
+        <div class="flex gap-3 flex-wrap">
+          <button onclick="document.getElementById('catalog').scrollIntoView({behavior:'smooth'})" class="bg-brand-500 hover:bg-brand-600 text-white font-semibold px-6 py-3 rounded-lg transition-all">Comprar ahora</button>
+          <button onclick="switchTab('register');openModal('auth-modal')" class="border-2 border-brand-500 text-brand-600 hover:bg-brand-50 font-semibold px-6 py-3 rounded-lg transition-all">Crear cuenta gratis</button>
+        </div>
+      </div>
+      <div class="flex-1 flex justify-center">
+        <div class="grid grid-cols-2 gap-3 max-w-sm w-full">
+          <div class="col-span-2 bg-brand-50 rounded-2xl h-40 flex items-center justify-center text-5xl border border-brand-100">👗</div>
+          <div class="bg-gray-50 rounded-2xl h-24 flex items-center justify-center text-4xl border border-gray-100">👟</div>
+          <div class="bg-orange-50 rounded-2xl h-24 flex items-center justify-center text-4xl border border-orange-100">🧥</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FEATURES STRIP -->
+  <div class="bg-white border-b border-gray-200 py-3">
+    <div class="max-w-7xl mx-auto px-4 flex flex-wrap justify-around gap-2 text-sm text-gray-600">
+      <span class="flex items-center gap-2">🚚 <span>Envío gratis en compras +$5000</span></span>
+      <span class="flex items-center gap-2">🔄 <span>Cambios sin cargo</span></span>
+      <span class="flex items-center gap-2">🔒 <span>Compra segura</span></span>
+      <span class="flex items-center gap-2">⭐ <span>Calidad garantizada</span></span>
+    </div>
+  </div>
+
+  <!-- CATÁLOGO -->
+  <main id="catalog" class="flex-1 max-w-7xl mx-auto w-full px-4 py-8">
+    <div class="flex justify-between items-center mb-6">
+      <h2 class="text-xl font-bold text-gray-800" id="catalog-title">Todos los productos</h2>
+      <span id="products-count" class="text-sm text-gray-500"></span>
+    </div>
+    <div id="products-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+      <!-- Skeleton loader -->
+      <div class="col-span-full flex justify-center py-16">
+        <div class="w-8 h-8 border-4 border-brand-500 border-t-transparent rounded-full animate-spin"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="bg-gray-800 text-gray-300 py-10 mt-8">
+    <div class="max-w-7xl mx-auto px-4">
+      <div class="flex flex-col md:flex-row justify-between gap-8">
+        <div>
+          <p class="text-white font-bold text-xl mb-2">K·BOOM Fashion</p>
+          <p class="text-sm text-gray-400 max-w-xs">Tu destino de moda con los mejores precios y la mejor calidad del mercado.</p>
+        </div>
+        <div class="flex gap-12 text-sm">
+          <div>
+            <p class="font-semibold text-white mb-2">Compras</p>
+            <ul class="space-y-1 text-gray-400">
+              <li>Cómo comprar</li>
+              <li>Devoluciones</li>
+              <li>Envíos</li>
+            </ul>
+          </div>
+          <div>
+            <p class="font-semibold text-white mb-2">Mi cuenta</p>
+            <ul class="space-y-1 text-gray-400">
+              <li><button onclick="openModal('auth-modal')" class="hover:text-white">Ingresar</button></li>
+              <li><button onclick="switchTab('register');openModal('auth-modal')" class="hover:text-white">Registrarse</button></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="border-t border-gray-700 mt-8 pt-6 text-xs text-gray-500 text-center">© 2026 K-Boom Fashion. Todos los derechos reservados.</div>
+    </div>
+  </footer>
+
+  <!-- MODAL AUTH -->
+  <div id="auth-modal" class="hidden fixed inset-0 z-[100] flex items-center justify-center">
+    <div class="absolute inset-0 bg-black/50" onclick="closeModal('auth-modal')"></div>
+    <div class="relative bg-white w-full max-w-md mx-4 rounded-xl shadow-2xl fade-in overflow-hidden">
+      <div class="bg-brand-500 px-8 pt-8 pb-6 text-white">
+        <h2 class="text-2xl font-bold">K·BOOM Fashion</h2>
+        <p class="text-brand-100 text-sm mt-1">Ingresá o creá tu cuenta gratis</p>
+      </div>
+      <div class="px-8 py-6">
+        <div class="flex bg-gray-100 rounded-lg p-1 mb-6">
+          <button id="tab-login" onclick="switchTab('login')" class="flex-1 py-2 text-sm font-semibold rounded-md bg-white text-brand-600 shadow-sm transition-all">Ingresar</button>
+          <button id="tab-register" onclick="switchTab('register')" class="flex-1 py-2 text-sm font-semibold rounded-md text-gray-500 transition-all">Registrarse</button>
+        </div>
+        <!-- Login -->
+        <form id="form-login" onsubmit="handleLogin(event)" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-gray-500 mb-1.5 uppercase tracking-wide">Correo electrónico</label>
+            <input id="login-email" type="email" required placeholder="tu@correo.com" class="w-full border border-gray-300 rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 transition-all">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-500 mb-1.5 uppercase tracking-wide">Contraseña</label>
+            <input id="login-pass" type="password" required placeholder="Tu contraseña" class="w-full border border-gray-300 rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 transition-all">
+          </div>
+          <button type="submit" class="w-full bg-brand-500 hover:bg-brand-600 text-white font-bold py-3 rounded-lg transition-all text-sm">Ingresar a mi cuenta</button>
+          <p class="text-center text-sm text-gray-500">¿No tenés cuenta? <button type="button" onclick="switchTab('register')" class="text-brand-600 font-semibold hover:underline">Registrate gratis</button></p>
+        </form>
+        <!-- Registro -->
+        <form id="form-register" onsubmit="handleRegister(event)" class="space-y-4 hidden">
+          <div>
+            <label class="block text-xs font-semibold text-gray-500 mb-1.5 uppercase tracking-wide">Nombre completo</label>
+            <input id="reg-name" type="text" required placeholder="Juan Pérez" class="w-full border border-gray-300 rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 transition-all">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-500 mb-1.5 uppercase tracking-wide">Correo electrónico</label>
+            <input id="reg-email" type="email" required placeholder="tu@correo.com" class="w-full border border-gray-300 rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 transition-all">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-500 mb-1.5 uppercase tracking-wide">Contraseña</label>
+            <input id="reg-pass" type="password" required minlength="6" placeholder="Mínimo 6 caracteres" class="w-full border border-gray-300 rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 transition-all">
+          </div>
+          <button type="submit" class="w-full bg-brand-500 hover:bg-brand-600 text-white font-bold py-3 rounded-lg transition-all text-sm">Crear mi cuenta</button>
+          <p class="text-center text-sm text-gray-500">¿Ya tenés cuenta? <button type="button" onclick="switchTab('login')" class="text-brand-600 font-semibold hover:underline">Ingresá aquí</button></p>
+        </form>
+      </div>
+      <button onclick="closeModal('auth-modal')" class="absolute top-4 right-4 text-white/70 hover:text-white text-xl">✕</button>
+    </div>
+  </div>
+
+  <!-- SIDEBAR CARRITO -->
+  <div id="cart-overlay" class="hidden fixed inset-0 z-[100] flex justify-end">
+    <div class="absolute inset-0 bg-black/40" onclick="closeCart()"></div>
+    <div class="relative bg-white w-full max-w-sm h-full flex flex-col slide-in shadow-2xl">
+      <div class="flex justify-between items-center p-5 border-b bg-gray-50">
+        <h2 class="text-lg font-bold text-gray-800">Tu Carrito</h2>
+        <button onclick="closeCart()" class="text-gray-400 hover:text-gray-700 text-xl">✕</button>
+      </div>
+      <div id="cart-body" class="flex-1 overflow-y-auto p-4 space-y-3"></div>
+      <div class="p-5 border-t bg-gray-50">
+        <div class="flex justify-between items-center mb-4">
+          <span class="text-gray-600 font-medium">Total estimado:</span>
+          <span id="cart-total" class="text-2xl font-bold text-brand-600">$0.00</span>
+        </div>
+        <button onclick="checkout()" class="w-full bg-brand-500 hover:bg-brand-600 text-white font-bold py-3.5 rounded-lg transition-all text-sm">Finalizar Compra</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toasts" class="fixed bottom-5 right-5 z-[200] flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- MODAL CHECKOUT -->
+  <div id="checkout-modal" class="hidden fixed inset-0 z-[100] flex items-center justify-center">
+    <div class="absolute inset-0 bg-black/50" onclick="closeModal('checkout-modal')"></div>
+    <div class="relative bg-white w-full max-w-lg mx-4 rounded-xl shadow-2xl fade-in overflow-hidden max-h-[90vh] overflow-y-auto">
+      <div class="bg-brand-500 px-6 pt-6 pb-4 text-white flex justify-between items-center">
+        <h2 class="text-xl font-bold">Finalizar compra</h2>
+        <button onclick="closeModal('checkout-modal')" class="text-white/70 hover:text-white text-2xl leading-none">&times;</button>
+      </div>
+      <div class="p-6">
+        <!-- Resumen -->
+        <div id="checkout-summary" class="mb-6 bg-gray-50 rounded-lg p-4 text-sm space-y-1"></div>
+        <!-- Opciones de pago -->
+        <h3 class="font-bold text-gray-800 mb-4">¿Cómo querés pagar?</h3>
+        <div class="space-y-3">
+          <!-- MercadoPago -->
+          <button onclick="payWithMP()" id="btn-mp"
+            class="w-full flex items-center gap-4 border-2 border-sky-400 hover:border-sky-500 bg-sky-50 hover:bg-sky-100 rounded-xl p-4 transition-all text-left group">
+            <span class="text-3xl">💳</span>
+            <div>
+              <p class="font-bold text-gray-800 group-hover:text-sky-700">Mercado Pago</p>
+              <p class="text-xs text-gray-500">Crédito, débito, cuotas — redirige a Mercado Pago</p>
+            </div>
+            <svg class="ml-auto w-5 h-5 text-sky-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+          </button>
+          <!-- Transferencia -->
+          <button onclick="showTransferInfo()" id="btn-transfer"
+            class="w-full flex items-center gap-4 border-2 border-gray-200 hover:border-brand-400 bg-white hover:bg-brand-50 rounded-xl p-4 transition-all text-left group">
+            <span class="text-3xl">🏦</span>
+            <div>
+              <p class="font-bold text-gray-800 group-hover:text-brand-700">Transferencia bancaria</p>
+              <p class="text-xs text-gray-500">Pagá y enviá el comprobante por WhatsApp</p>
+            </div>
+            <svg class="ml-auto w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+          </button>
+        </div>
+        <!-- Info transferencia (oculta por defecto) -->
+        <div id="transfer-info" class="hidden mt-6 bg-green-50 border border-green-200 rounded-xl p-5 space-y-3">
+          <h4 class="font-bold text-green-800 text-sm uppercase tracking-wide">Datos para la transferencia</h4>
+          <div id="transfer-data" class="space-y-2 text-sm text-gray-700"></div>
+          <div class="mt-4 bg-green-100 border border-green-300 rounded-lg p-3 flex gap-3 items-start">
+            <span class="text-2xl">📲</span>
+            <p class="text-sm text-green-800"><strong>¡Importante!</strong> Una vez realizada la transferencia, enviá el comprobante por WhatsApp al número indicado. Tu pedido se procesará al confirmar el pago.</p>
+          </div>
+          <a id="wp-confirm-btn" href="#" target="_blank"
+            class="mt-3 flex items-center justify-center gap-2 bg-[#25D366] hover:bg-[#1da851] text-white font-bold py-3 px-6 rounded-xl transition-all w-full">
+            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
+            Enviar comprobante por WhatsApp
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTÓN FLOTANTE WHATSAPP -->
+  <a id="floating-wp" href="#" target="_blank" title="Contactar por WhatsApp"
+    class="fixed bottom-6 left-6 z-[150] w-14 h-14 bg-[#25D366] hover:bg-[#1da851] rounded-full flex items-center justify-center shadow-xl hover:shadow-2xl transition-all hover:scale-110">
+    <svg class="w-8 h-8 text-white" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
+  </a>
+
+  <script src="app.js"></script>
+</body>
+</html>
