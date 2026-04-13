@@ -1,3 +1,3 @@
 window.STORE_CONFIG = {
-  API_URL: 'https://tiendamanolo.vercel.app',
+  API_URL: 'https://tu-backend-publico.com',
 };
