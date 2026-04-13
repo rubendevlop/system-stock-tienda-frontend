@@ -1,4 +1,4 @@
-const LOCAL_API_URL = 'http://localhost:4020';
+
 const FALLBACK_PRODUCT_IMAGE =
   'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=600&q=80';
 
